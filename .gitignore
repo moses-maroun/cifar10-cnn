@@ -1,4 +1,8 @@
-__pycache__/
 data/
 weights/
-*.pyc
+runs/
+.venv/
+__pycache__/
+*.pth
+*.pt
+.claude/settings.local.json
