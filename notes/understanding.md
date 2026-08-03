@@ -332,3 +332,83 @@ always states a tolerance band, since claiming perfect certainty is
 itself a red flag about the measurement.
 
 ---
+
+## Residual connections (ResNet-style skip connections)
+
+### 1. One-sentence answer
+A residual connection adds a shortcut that carries a block's input straight
+through unchanged and sums it with the block's transformed output, so the
+block only has to learn the *difference* from its input rather than the
+whole mapping from scratch.
+
+### 2. Mechanism
+A plain block computes `y = F(x)`. A residual block computes
+`y = F(x) + x`, then applies the block's final ReLU on top of that sum.
+The addition is elementwise, so `F(x)` and `x` must have matching shape
+(same channels, H, W); when a block changes channel count, `x` is passed
+through a 1x1 conv ("projection shortcut") first, to reshape it before the
+sum. In backprop, gradient flows back to `x` two ways: through the learned
+branch `F` (multiplied by that branch's local Jacobians — this term can
+shrink as depth grows, the classic vanishing-gradient problem), and
+directly through the identity shortcut (gradient of `x` w.r.t. itself is
+exactly 1, unattenuated). Every residual block therefore gets an
+undiminished gradient path from deeper in the network back to its input,
+regardless of what the learned branch is doing.
+
+### 3. Math
+`y = F(x, {W_i}) + x`, or `y = F(x, {W_i}) + W_s x` when a 1x1 projection
+`W_s` is needed to match channel counts.
+Backward: `dL/dx = dL/dy * (dF/dx + I)` — the `+ I` (identity) term is the
+point: even if `dF/dx` becomes very small deep in a stack, gradient still
+passes through as if multiplied by 1 via the shortcut.
+
+### 4. Why it helps on CIFAR-10 / at this scale specifically
+Honest scoping first: exp/07's ConvNet is only 3 conv blocks deep, so
+severe vanishing gradients are not really the problem being solved here —
+that motivation is much stronger past ~10-20 layers (the original ResNet
+paper's point was training 50-152 layer nets). At 3-4 blocks, the concrete
+benefit is different: a residual connection gives an added block an
+identity fallback. If a 4th block on top of the existing 32→64→128 stack
+turns out not to help, the network can learn to drive `F(x) ≈ 0` and the
+shortcut just passes `x` through — a plain stacked conv has no such
+fallback and must actively learn the identity mapping, which gradient
+descent doesn't reliably do. On 32x32 CIFAR-10 images this matters
+concretely: three pools already take you to 4x4; a 4th pool would reach
+2x2, so residual blocks let you add depth/capacity while keeping resolution
+fixed at a given stage, instead of only gaining capacity by pooling further.
+
+### 5. What it costs
+- Extra params only where a projection shortcut is needed for a channel
+  change (e.g. 64→128 channels: a 1x1 conv, 64*128 = 8,192 params —
+  negligible against the model's ~95k total).
+- No new tunable hyperparameter, but a real design decision: how many convs
+  each shortcut spans.
+- Slightly more memory per block (must hold `x` until the addition point).
+- A concrete failure mode: forgetting the projection conv when channel
+  counts change across a shortcut is a shape-mismatch bug waiting to
+  happen.
+- At this shallow a depth, expect a modest effect from the connection
+  itself — the honest claim is "makes going deeper safer," not "guarantees
+  a big accuracy jump on its own."
+
+### 6. Likely examiner questions
+- **"Why does adding `x` back help gradients flow?"** — The identity term
+  in `dF/dx + I` guarantees the gradient magnitude reaching `x` never drops
+  below what passes through the shortcut, no matter how small the learned
+  branch's gradient becomes.
+- **"What happens when channel counts change across the block?"** — A 1x1
+  projection conv reshapes `x` to the new channel count before the sum.
+- **"Your network is only 3-4 blocks deep — do you even need this?"** —
+  Fair challenge, and the honest answer is: the vanishing-gradient case for
+  residual connections is weak here. The actual justification is the
+  identity fallback making it safer to add a block, not solving a severe
+  vanishing-gradient problem that doesn't really exist yet at this depth.
+
+Mechatronics framing: a feedforward path around a compensator in a control
+loop — the plant sees the raw input directly (a unity-gain path) plus
+whatever correction the compensator computes on top. If the compensator's
+correction isn't helpful, the system defaults back toward passing the raw
+signal through, rather than being forced through a stage that must be
+actively tuned just to behave like a wire.
+
+---
