@@ -1,5 +1,5 @@
 hyperparameters:
-  epochs: 10
+  epochs: 20 # bumped from 10: loss was still dropping at epoch 10 in every prior run, meaning training was stopped before convergence, not because it plateaued
   batch_size: 8
 
   lr: 0.001
