@@ -11,3 +11,4 @@ accuracy at phase milestones only.
 | Exp | Change | Val acc | Test acc | Δ | Params | s/epoch | Note |
 |---|---|---|---|---|---|---|---|
 | v0 | baseline (unmodified template) | 63.17 ± 0.31 | 62.98 ± 1.56 | — | 62,006 | ~23 | train loss (0.83–0.88) already below val loss (1.02–1.18) by epoch 10 — early overfit signature; motivates augmentation as next experiment |
+| exp/01 | + random crop (padding=4) + horizontal flip on train split only | 62.79 ± 0.25 | not evaluated (routine experiment, val only per protocol) | -0.38 | 62,006 | ~24 | weak decrease, between 1x and 2x baseline std — not a confident effect either way. Matches the predicted risk: augmented training is a harder per-epoch problem, and 10 epochs likely isn't enough for it to pay off yet. Genuine negative/null result at this epoch count, not adopted as new baseline — branch kept, not merged to main. |
