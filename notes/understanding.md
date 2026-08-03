@@ -88,3 +88,73 @@ an A/B comparison is valid.
   against the global generator.
 
 ---
+
+## Data augmentation: random crop (padding=4) + horizontal flip
+
+### 1. One-sentence answer
+Every epoch, each training image gets randomly shifted a few pixels and
+sometimes mirrored left-right — same object, slightly different framing — so
+the network sees a continuously varying version of the data instead of
+memorizing 45,000 fixed pixel grids.
+
+### 2. Mechanism
+- **`RandomCrop(32, padding=4)`**: pads the 32x32 image with 4 pixels of
+  border on all four sides (zero-padding by default) -> 40x40 canvas, then
+  crops a random 32x32 window out of that canvas. The object can land shifted
+  up to +/-4 pixels in any direction relative to its original position. This
+  happens fresh, independently, every time an image is loaded.
+- **`RandomHorizontalFlip(p=0.5)`**: with 50% probability, mirrors the image
+  left-right. Independent per image, per load.
+
+Both operate on the PIL image, so they go at the front of the transform
+pipeline, before `ToTensor()`/`Normalize()`. Critical detail: these apply only
+to the training transform — val/test need a separate, un-augmented transform,
+since evaluating on randomly perturbed images would corrupt the number we're
+trying to measure faithfully.
+
+### 3. Math
+Crop: given padded image of size `(H+2p)x(W+2p)`, pick offset
+`(dx, dy) ~ Uniform{0,...,2p}`, output = `I_pad[dy:dy+H, dx:dx+W]`. With
+`p=4`: 9x9 = 81 possible crop positions per draw.
+Flip: `output(x,y) = input(W-1-x, y)` with probability 0.5, else identity.
+
+### 4. Why it helps on CIFAR-10 specifically
+CIFAR-10 gives only 45,000 training images (after the val split) for 10
+classes of small, roughly-centered 32x32 objects, where exact framing is
+incidental, not part of what defines the class. The v0 run already shows the
+model starting to memorize exact pixel arrangements rather than learning
+shift/mirror-invariant features (train loss 0.83-0.88 vs. val loss 1.02-1.18
+by epoch 10 — a real, growing gap). `SimpleNet`'s pooling gives only very
+local translation tolerance; random crop directly forces the network to learn
+robustness to a few pixels of shift, at the exact point we've measured
+overfitting starting.
+
+### 5. What it costs
+- Zero new parameters, zero architecture change.
+- Negligible extra CPU cost (already parallelized across `num_workers`).
+- Training loss will likely look worse than v0's, at least early on — the
+  training data is genuinely harder (never the same image twice). Not a
+  regression.
+- `config.yaml` still says `epochs: 10` — a harder per-epoch optimization
+  problem might not show its full benefit in 10 epochs. A real limitation of
+  this specific test, not the technique; kept fixed per one-variable-per-
+  experiment.
+- Failure mode: with mild `padding=4`, risk of cropping away the entire
+  object is low but non-zero for small/off-center objects.
+
+### 6. Likely examiner questions
+- **"Why horizontal flip and not vertical?"** — CIFAR-10 classes (cars,
+  planes, birds, cats...) have a canonical "up" from gravity; upside-down
+  vehicles/animals essentially don't occur in real photography. Vertical
+  flip would inject unrealistic samples, not genuine variation.
+- **"Why pad then crop back to the same size?"** — Keeps output shape exactly
+  32x32x3, so nothing downstream changes (`SimpleNet`'s conv shapes, `fc1`'s
+  `16*5*5` flatten dimension). Lossless — embeds the original image in a
+  larger context and chooses a window, rather than permanently discarding
+  border content the way a shrink-crop would.
+- **"Would you expect train loss to go up or down?"** — Up (or at least not
+  as low as v0's) — harder training distribution. Val loss should go down if
+  it's working; the two curves converging is the actual signature being
+  chased.
+
+---
