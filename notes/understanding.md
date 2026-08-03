@@ -195,3 +195,76 @@ toward saturation/clipping, so gain (learning rate) can be pushed higher
 without the system going unstable.
 
 ---
+
+## Weight decay (L2 regularization)
+
+### 1. One-sentence answer
+Weight decay adds a small extra pull on every weight, every step, nudging it
+toward zero regardless of what the loss gradient says — a built-in
+preference for smaller weights unless the actual training signal justifies
+keeping them large.
+
+### 2. Mechanism
+Plain SGD updates `param -= lr * grad(loss)`. Weight decay modifies this to
+`param -= lr * (grad(loss) + wd * param)` — an extra term proportional to
+the weight's own current value, added every step. Net effect: each weight
+gets multiplied by a factor slightly under 1 every step (pure shrinkage
+toward zero, proportional to its own size — bigger weights get pulled
+harder in absolute terms), on top of whatever the loss gradient does. Not a
+stability/damping mechanism that only kicks in near zero — it's a constant
+proportional pull, at every magnitude, all the time. In code: just
+`weight_decay=5e-4` on the existing `optim.SGD(...)` call in `main()`.
+
+### 3. Math
+Equivalent to minimizing an augmented loss:
+`L_total = L_data(theta) + (wd/2) * ||theta||^2`.
+`dL_total/dtheta = dL_data/dtheta + wd*theta` — matches the update above.
+For plain SGD, weight decay and L2 regularization are mathematically
+identical (this breaks for Adam — the AdamW distinction — irrelevant here
+since this project uses SGD).
+
+### 4. Why it helps on CIFAR-10 / for SimpleNet specifically
+Large weights let the network build sharp, high-curvature decision
+boundaries that can bend enough to fit every training image exactly,
+including noise and outliers — literally what memorization looks like
+mathematically. Small weights force a smoother function that can't chase
+individual noisy examples, following the broad trend common across many
+examples instead — that's generalization. Classic analogy: a high-degree
+polynomial can hit every noisy data point exactly but oscillates wildly
+between them; a lower-degree, smoother curve misses some points slightly
+but tracks the true trend far better on new data. v0 already showed
+overfitting (train loss below val loss); weight decay makes "being large/
+sharp" costly by default, so a weight only grows large where the data
+really demands it. Different mechanism than augmentation (attacks the data)
+or BatchNorm (stabilizes training) — a genuinely independent lever.
+
+### 5. What it costs
+- One new hyperparameter, `wd` — 5e-4 is standard for CIFAR-10-scale CNNs
+  with SGD.
+- Zero extra compute/memory.
+- Too-large `wd` causes underfitting (shrinks weights so hard the model
+  can't even fit training data).
+- Debated subtlety given BatchNorm is now in `main`: BatchNorm makes its
+  preceding conv layer's weights scale-invariant (scaling `conv1`'s weights
+  up/down doesn't change post-BatchNorm output), so classical "L2 shrinks
+  weights -> simpler function" reasoning doesn't cleanly apply to
+  `conv1`/`conv2` anymore — the actual effect there is more about
+  gradient/effective-learning-rate dynamics (active research question:
+  van Laarhoven 2017, Zhang et al. 2019). `fc1`/`fc2`/`fc3` still get the
+  classical effect cleanly.
+
+### 6. Likely examiner questions
+- **"Is weight decay the same as L2 regularization?"** — Yes for plain SGD;
+  not for Adam (AdamW exists because they diverge there).
+- **"Why is its effect on BatchNorm-preceded layers debated?"** — Scale-
+  invariance breaks the classical "shrinks weights -> simpler function"
+  intuition for those specific layers.
+- **"Why 5e-4?"** — Empirically-validated default; too much causes
+  underfitting, too little does nothing measurable.
+
+Mechatronics framing: a light spring-return force pulling a joystick back
+to neutral by default — it only deviates from center to the extent the
+actual control error (gradient) demands, preventing drift to extreme
+positions from accumulated noise alone.
+
+---

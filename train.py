@@ -169,11 +169,12 @@ def main():
     # Define the loss function (cross-entropy for classification)
     criterion = nn.CrossEntropyLoss()
 
-    # Define the optimizer (SGD with learning rate and momentum from config)
+    # Define the optimizer (SGD with learning rate, momentum, and weight decay from config)
     optimizer = optim.SGD(
         model.parameters(),
         lr=config['hyperparameters']['lr'],
-        momentum=config['hyperparameters']['momentum']
+        momentum=config['hyperparameters']['momentum'],
+        weight_decay=config['hyperparameters']['weight_decay']
     )
 
     train(model, dataloader_train, dataloader_val, criterion, optimizer, device)
