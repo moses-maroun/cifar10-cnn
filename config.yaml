@@ -3,7 +3,8 @@ hyperparameters:
   batch_size: 8
 
   lr: 0.001
-  momentum: 0.9 
+  momentum: 0.9
+  weight_decay: 0.0005 # L2 penalty on every weight, shrinks large weights toward zero each step; typical range 1e-4 to 5e-4 for CIFAR-10-scale CNNs
 
   num_workers: 8
 
