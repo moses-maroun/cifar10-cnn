@@ -105,9 +105,9 @@ def evaluate(model, dataloader, criterion, device):
 
 
 def train(model, dataloader_train, dataloader_val, criterion, optimizer, device):
-    model.train()
     epochs = config['hyperparameters']['epochs']
     for epoch in range(epochs):
+        model.train()  # re-enter train mode each epoch -- evaluate() leaves the model in eval mode after validation, and BatchNorm needs live batch stats while training
         running_loss = 0.0
         with tqdm(
             dataloader_train,
