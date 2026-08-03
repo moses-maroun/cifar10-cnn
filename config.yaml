@@ -1,5 +1,5 @@
 hyperparameters:
-  epochs: 20 # bumped from 10: loss was still dropping at epoch 10 in every prior run, meaning training was stopped before convergence, not because it plateaued
+  epochs: 15 # val acc plateaued from ~epoch 12 onward in the 20-epoch single-seed run (exp/05); this exact config was not itself re-run and validated
   batch_size: 8
 
   lr: 0.001
@@ -7,7 +7,7 @@ hyperparameters:
   weight_decay: 0.0005 # L2 penalty on every weight, shrinks large weights toward zero each step; typical range 1e-4 to 5e-4 for CIFAR-10-scale CNNs
   label_smoothing: 0.1 # caps the true-class target below 1.0, removing the reward for pushing logits to unbounded confidence; standard default from the Inception paper
 
-  num_workers: 8
+  num_workers: 4 # matches Kaggle's actual CPU core count -- was 8, which triggered a DataLoader worker-count warning on every run
 
 paths:
   train_dir: 'data/cifar10/train'
