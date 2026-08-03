@@ -5,6 +5,7 @@ hyperparameters:
   lr: 0.001
   momentum: 0.9
   weight_decay: 0.0005 # L2 penalty on every weight, shrinks large weights toward zero each step; typical range 1e-4 to 5e-4 for CIFAR-10-scale CNNs
+  label_smoothing: 0.1 # caps the true-class target below 1.0, removing the reward for pushing logits to unbounded confidence; standard default from the Inception paper
 
   num_workers: 8
 

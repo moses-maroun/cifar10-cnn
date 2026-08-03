@@ -167,7 +167,7 @@ def main():
     model = SimpleNet().to(device)
 
     # Define the loss function (cross-entropy for classification)
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(label_smoothing=config['hyperparameters']['label_smoothing'])
 
     # Define the optimizer (SGD with learning rate, momentum, and weight decay from config)
     optimizer = optim.SGD(
