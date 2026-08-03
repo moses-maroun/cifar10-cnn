@@ -104,7 +104,7 @@ def evaluate(model, dataloader, criterion, device):
     return avg_loss, accuracy
 
 
-def train(model, dataloader_train, dataloader_val, criterion, optimizer, device):
+def train(model, dataloader_train, dataloader_val, criterion, optimizer, scheduler, device):
     epochs = config['hyperparameters']['epochs']
     for epoch in range(epochs):
         model.train()  # re-enter train mode each epoch -- evaluate() leaves the model in eval mode after validation, and BatchNorm needs live batch stats while training
@@ -127,7 +127,8 @@ def train(model, dataloader_train, dataloader_val, criterion, optimizer, device)
                 progress_bar.set_postfix({'loss': avg_loss})
         avg_train_loss = running_loss / len(dataloader_train)
         val_loss, val_acc = evaluate(model, dataloader_val, criterion, device)
-        print(f"Epoch {epoch+1} finished. Train loss: {avg_train_loss:.3f} | Val loss: {val_loss:.3f} | Val acc: {val_acc:.2f}%")
+        print(f"Epoch {epoch+1} finished. Train loss: {avg_train_loss:.3f} | Val loss: {val_loss:.3f} | Val acc: {val_acc:.2f}% | LR: {scheduler.get_last_lr()[0]:.5f}")
+        scheduler.step()  # decay LR once per epoch, after the epoch's optimizer.step() calls
     print('Finished Training')
 
 
@@ -177,7 +178,11 @@ def main():
         weight_decay=config['hyperparameters']['weight_decay']
     )
 
-    train(model, dataloader_train, dataloader_val, criterion, optimizer, device)
+    # Cosine decay from lr down to ~0 over the full run -- pairs with the epochs bump above,
+    # since every prior run's loss was still dropping at epoch 10 under a flat LR
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=config['hyperparameters']['epochs'])
+
+    train(model, dataloader_train, dataloader_val, criterion, optimizer, scheduler, device)
     test_loss, test_acc = evaluate(model, dataloader_test, criterion, device)
     print(f'Test loss: {test_loss:.3f} | Test acc: {test_acc:.2f}%')
 
