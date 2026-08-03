@@ -13,7 +13,7 @@ from torchvision import datasets, transforms
 
 import os
 
-from model import SimpleNet
+from model import ConvNet
 
 # Load config (YAML for easy editing)
 with open('config.yaml', 'r') as f:
@@ -170,7 +170,7 @@ def test(model, dataloader_test, device):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Train SimpleNet on CIFAR-10.')
+    parser = argparse.ArgumentParser(description='Train ConvNet on CIFAR-10.')
     parser.add_argument(
         '--seed', type=int, default=0,
         help='Seed for weight init, train/val split, and batch order (run 0/1/2 for the 3-seed ablation protocol).'
@@ -186,7 +186,7 @@ def main():
     dataloader_train, dataloader_val, dataloader_test = get_loaders(args.seed)
 
     # Create the neural network and move it to the selected device
-    model = SimpleNet().to(device)
+    model = ConvNet().to(device)
 
     # Define the loss function (cross-entropy for classification)
     criterion = nn.CrossEntropyLoss(label_smoothing=config['hyperparameters']['label_smoothing'])
