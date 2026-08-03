@@ -268,3 +268,67 @@ actual control error (gradient) demands, preventing drift to extreme
 positions from accumulated noise alone.
 
 ---
+
+## Label smoothing
+
+### 1. One-sentence answer
+Label smoothing tells the network "never aim for 100% certainty" —
+instead of training against a hard target of 1 for the true class and 0
+for everything else, a small amount of probability mass is deliberately
+spread onto the wrong classes too, so the model stays slightly less than
+fully confident everywhere.
+
+### 2. Mechanism
+Normally `CrossEntropyLoss` compares the model's predicted distribution
+against a one-hot target: `[0,0,...,1,...,0]`. With
+`label_smoothing=0.1`, the true class's target becomes `1 - eps` instead
+of `1`, and the remaining `eps` spreads across the other classes instead
+of `0`. Since cross-entropy loss is `-sum(target_i * log(pred_i))`, a
+hard `target=1` rewards ever-more-extreme logits without bound, even on
+already-correct examples. A smoothed target caps that reward, removing
+the "free" way for training loss to keep dropping without the model
+actually generalizing better. Just one argument to the existing
+`nn.CrossEntropyLoss()` call in `main()`.
+
+### 3. Math
+Hard target: `y_i = 1` if `i = true class`, else `0`.
+Smoothed target: `y_i = 1 - eps` if `i = true class`, else
+`eps/(K-1)` for each of the other `K-1` classes (`K=10`).
+Loss: `L = -sum(y_i * log(pred_i))` — same formula, smoothed `y_i`.
+
+### 4. Why it helps on CIFAR-10 / for SimpleNet specifically
+Targets a different failure mode than what's been tried so far:
+augmentation attacks overfitting via data diversity, weight decay via
+weight magnitude, BatchNorm via training stability. Label smoothing
+targets overconfidence — CIFAR-10 has plenty of genuinely ambiguous
+32x32 images (blurry deer vs. horse, oddly-angled truck vs. car) where
+blind overconfidence is counterproductive, and a model on hard targets
+keeps pushing logits to extremes on already-correct training examples,
+widening the train/val loss gap for no accuracy benefit.
+
+### 5. What it costs
+- One hyperparameter, `eps=0.1` — standard default (Inception paper),
+  used unchanged.
+- Zero extra compute/memory.
+- Train loss will look *higher* than without smoothing at the same
+  accuracy, since the achievable minimum loss itself shifts upward (a
+  smoothed target can never be matched exactly). Not a regression.
+- Mainly affects calibration more than raw top-1 accuracy (accuracy only
+  cares about argmax, not the probability values), though removing free
+  overconfidence often nudges accuracy modestly too.
+
+### 6. Likely examiner questions
+- **"Doesn't this make the model less confident on easy examples too?"**
+  — Yes, deliberately — "90% confident and right 90% of the time" is more
+  trustworthy than "99.99% confident and occasionally badly wrong."
+- **"Does this target the train/val gap directly?"** — Adjacent failure
+  mode (overconfidence), not the same mechanism as augmentation/weight
+  decay.
+- **"Why does train loss look different?"** — The loss floor shifts
+  upward since a smoothed target is never exactly matchable.
+
+Mechatronics framing: a sensor spec that never claims 0% error — it
+always states a tolerance band, since claiming perfect certainty is
+itself a red flag about the measurement.
+
+---
