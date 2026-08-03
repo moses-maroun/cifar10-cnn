@@ -1,3 +1,7 @@
+import argparse
+import random
+
+import numpy as np
 import yaml
 from tqdm import tqdm
 
@@ -21,7 +25,15 @@ transform = transforms.Compose([
     transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)) # Mean and Standard Deviation of the CIFAR-10 dataset
 ])
 
-def get_loaders():
+def set_seed(seed: int) -> None:
+    """Seed every RNG that affects this run's outcome (weight init, train/val split, batch order)."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)  # also seeds the default CUDA generator
+
+
+def get_loaders(seed: int) -> tuple[DataLoader, DataLoader, DataLoader]:
+    """Build train/val/test dataloaders. `seed` fixes the train/val split and the train shuffle order."""
     # Ensure train and test data directories exist
     os.makedirs(config['paths']['train_dir'], exist_ok=True)
     os.makedirs(config['paths']['test_dir'], exist_ok=True)
@@ -45,13 +57,18 @@ def get_loaders():
     n_total = len(dataset_train_full)
     n_val = int(n_total * val_split)
     n_train = n_total - n_val
-    dataset_train, dataset_val = random_split(dataset_train_full, [n_train, n_val])
+    dataset_train, dataset_val = random_split(
+        dataset_train_full,
+        [n_train, n_val],
+        generator=torch.Generator().manual_seed(seed)
+    )
 
     dataloader_train = DataLoader(
         dataset_train,
         batch_size=config['hyperparameters']['batch_size'],
         shuffle=True,
-        num_workers=config['hyperparameters']['num_workers']
+        num_workers=config['hyperparameters']['num_workers'],
+        generator=torch.Generator().manual_seed(seed)
     )
     dataloader_val = DataLoader(
         dataset_val,
@@ -131,12 +148,20 @@ def test(model, dataloader_test, device):
 
 
 def main():
+    parser = argparse.ArgumentParser(description='Train SimpleNet on CIFAR-10.')
+    parser.add_argument(
+        '--seed', type=int, default=0,
+        help='Seed for weight init, train/val split, and batch order (run 0/1/2 for the 3-seed ablation protocol).'
+    )
+    args = parser.parse_args()
+    set_seed(args.seed)
+
     # Select device: use GPU if available, otherwise use CPU
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
     # Get data loaders for training and testing
-    dataloader_train, dataloader_val, dataloader_test = get_loaders()
+    dataloader_train, dataloader_val, dataloader_test = get_loaders(args.seed)
 
     # Create the neural network and move it to the selected device
     model = SimpleNet().to(device)
